@@ -175,6 +175,13 @@ export interface QueryResult {
   capped: boolean;
 }
 
+/** Integers beyond 2^53 stay bigint, because a JS number would silently print a different value. */
+function exactRow(row: unknown): unknown[] {
+  return (row as unknown[]).map((value) =>
+    typeof value === "bigint" && Number.isSafeInteger(Number(value)) ? Number(value) : value,
+  );
+}
+
 export function runQuery(db: DB, sql: string, limit: number): QueryResult {
   let stmt: Database.Statement;
   try {
@@ -186,12 +193,12 @@ export function runQuery(db: DB, sql: string, limit: number): QueryResult {
   const rows: unknown[][] = [];
   let capped = false;
   try {
-    for (const row of stmt.raw().iterate()) {
+    for (const row of stmt.safeIntegers().raw().iterate()) {
       if (rows.length >= limit) {
         capped = true;
         break;
       }
-      rows.push(row as unknown[]);
+      rows.push(exactRow(row));
     }
   } catch (error) {
     throw queryError(error);
@@ -202,7 +209,7 @@ export function runQuery(db: DB, sql: string, limit: number): QueryResult {
 export function sample(db: DB, name: string, limit: number): QueryResult {
   const stmt = db.prepare(`SELECT * FROM ${quoteIdent(name)} LIMIT ?`);
   const columnNames = stmt.columns().map((c) => c.name);
-  const rows = stmt.raw().all(limit) as unknown[][];
+  const rows = stmt.safeIntegers().raw().all(limit).map(exactRow);
   return { columnNames, rows, capped: false };
 }
 

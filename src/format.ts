@@ -2,14 +2,15 @@ export type Cell = string | number;
 
 /** A name usable as a bare TOON tabular field. */
 export function isSafeFieldName(name: string): boolean {
-  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
+  // Assigning obj.__proto__ would drop the column.
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && name !== "__proto__";
 }
 
-/** Render a SQLite cell value for output. Numbers stay numeric; everything else is a string. */
+/** Render a SQLite cell value for output. Finite numbers stay numeric; everything else is a string. */
 export function renderCell(value: unknown, full = false): Cell {
   if (value === null || value === undefined) return "";
   if (value instanceof Uint8Array) return `<blob ${value.length} bytes>`;
-  if (typeof value === "number") return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : String(value); // TOON has no infinity
   if (typeof value === "bigint") return value.toString();
   const s = String(value);
   if (!full && s.length > 200) return `${s.slice(0, 200).trimEnd()} …`;
