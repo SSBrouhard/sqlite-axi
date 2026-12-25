@@ -29,9 +29,9 @@ function seed(sql: string, setup?: (handle: Database.Database) => void): void {
 }
 
 describe("cell values", () => {
-  it("prints integers beyond 2^53 exactly", () => {
-    seed("create table t(id integer); insert into t values (1234567890123456789), (-9007199254740993), (9007199254740991), (7)");
-    const exact = [{ id: "1234567890123456789" }, { id: "-9007199254740993" }, { id: 9007199254740991 }, { id: 7 }];
+  it("prints integers of 2^53 and more exactly", () => {
+    seed("create table t(id integer); insert into t values (1234567890123456789), (-9007199254740992), (9007199254740992), (9007199254740991), (7)");
+    const exact = [{ id: "1234567890123456789" }, { id: "-9007199254740992" }, { id: "9007199254740992" }, { id: 9007199254740991 }, { id: 7 }];
     expect(queryCommand([db, "select id from t"]).result).toEqual(exact);
     expect(sampleCommand([db, "t"]).rows).toEqual(exact);
   });

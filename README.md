@@ -52,8 +52,19 @@ result[2]{id,email}:
 statement. A database can also be selected with `--db <path>`. `--limit` accepts decimal integers
 and caps rows at 1000;
 `--full` disables 200-character cell truncation for `sample` and `query`.
-Flags a command does not have are refused, not ignored. Integers beyond 2^53 are printed exactly,
-as quoted strings.
+Flags a command does not have are refused, not ignored. Put `--` before SQL or a name that starts
+with `--`.
+
+Some values are text where a number is usual:
+
+| Value | Printed as |
+| --- | --- |
+| Integers from 2^53 up, and from -2^53 down | The exact digits as a quoted string |
+| Infinity | `Infinity` or `-Infinity` |
+| `rows` and `columns` in `tables`, for a table that cannot be read | `unavailable: <reason>` and `unavailable` |
+
+When a column name is repeated, is not a plain identifier, or is `__proto__`, the output lists the
+names under `columns` and labels the row fields `c0`, `c1` and so on.
 
 ## Read-only guarantee
 

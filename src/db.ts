@@ -198,7 +198,7 @@ export interface QueryResult {
   capped: boolean;
 }
 
-/** Integers beyond 2^53 stay bigint, because a JS number would silently print a different value. */
+/** Integers of 2^53 or more, in either direction, stay bigint, because a JS number would silently print a different value. */
 function exactRow(row: unknown): unknown[] {
   return (row as unknown[]).map((value) =>
     typeof value === "bigint" && Number.isSafeInteger(Number(value)) ? Number(value) : value,
