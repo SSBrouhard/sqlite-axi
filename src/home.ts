@@ -1,6 +1,6 @@
 import { isAbsolute, join } from "node:path";
 import { discoverDatabases } from "./discover.js";
-import { objectCounts, openDb, rowCount, tableNames } from "./db.js";
+import { objectCounts, openDb, rowCountOrReason, tableNames } from "./db.js";
 
 const HELP = [
   "Run `sqlite-axi tables` to list tables with row counts",
@@ -30,13 +30,18 @@ export function homeCommand(
   const db = openDb(absPath);
   try {
     const names = tableNames(db);
-    const counts = names.map((name) => ({ table: name, rows: rowCount(db, name) }));
+    const counts = names.flatMap((name) => {
+      const rows = rowCountOrReason(db, name);
+      return typeof rows === "number" ? [{ table: name, rows }] : [];
+    });
+    const missing = names.length - counts.length;
+    const unavailable = missing ? `, ${missing} ${missing === 1 ? "table" : "tables"} unavailable` : "";
     const totalRows = counts.reduce((sum, t) => sum + t.rows, 0);
     const largest = [...counts].sort((a, b) => b.rows - a.rows).slice(0, 5);
     const oc = objectCounts(db);
     return {
       database: dbPath,
-      tables: `${names.length} (${totalRows} rows total)`,
+      tables: `${names.length} (${totalRows} rows total${unavailable})`,
       largest,
       objects: `${oc.views} views, ${oc.triggers} triggers`,
       help: [HELP[1], HELP[3]],
