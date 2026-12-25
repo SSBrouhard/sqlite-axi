@@ -52,6 +52,8 @@ result[2]{id,email}:
 statement. A database can also be selected with `--db <path>`. `--limit` accepts decimal integers
 and caps rows at 1000;
 `--full` disables 200-character cell truncation for `sample` and `query`.
+Flags a command does not have are refused, not ignored. Integers beyond 2^53 are printed exactly,
+as quoted strings.
 
 ## Read-only guarantee
 

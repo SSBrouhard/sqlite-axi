@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -8,6 +9,7 @@ import { sampleCommand } from "../src/commands/sample.js";
 import { schemaCommand } from "../src/commands/schema.js";
 import { tablesCommand } from "../src/commands/tables.js";
 import { homeCommand } from "../src/home.js";
+import { resolveDb } from "../src/resolve.js";
 
 let dir: string;
 let db: string;
@@ -78,5 +80,51 @@ describe("tables and columns", () => {
     const home = homeCommand([], undefined, dir);
     expect(home.tables).toBe("2 (2 rows total, 1 table unavailable)");
     expect(home.largest).toEqual([{ table: "a", rows: 2 }]);
+  });
+
+  it("does not present a corrupt table as merely unavailable", () => {
+    seed("create table t(x); insert into t values (1)");
+    const bytes = readFileSync(db);
+    bytes.fill(0xff, 4096, 8192); // the table's only page
+    writeFileSync(db, bytes);
+    expect(() => tablesCommand([db])).toThrow(expect.objectContaining({ code: "SQLITE_CORRUPT" }));
+  });
+});
+
+describe("arguments", () => {
+  beforeEach(() => seed("create table users(id); insert into users values (1), (2), (3)"));
+
+  it.each([
+    ["an unsupported filter", () => sampleCommand([db, "users", "--where", "id=3"]), "unknown flag --where"],
+    ["an unsupported page", () => queryCommand([db, "select id from users", "--offset", "2"]), "unknown flag --offset"],
+    ["a misspelled limit", () => sampleCommand([db, "users", "--limt=1"]), "unknown flag --limt"],
+    ["a flag of another command", () => schemaCommand([db, "users", "--limit", "1"]), "unknown flag --limit"],
+    ["--db without a path", () => tablesCommand(["--db"]), "--db needs a value"],
+    ["--full with a value", () => sampleCommand([db, "users", "--full=true"]), "--full does not take a value"],
+  ])("refuses %s instead of ignoring it", (_, run, message) => {
+    expect(run).toThrow(expect.objectContaining({ code: "VALIDATION_ERROR", message: expect.stringContaining(message) }));
+  });
+
+  it("accepts SQL that starts with a comment, and -- before the SQL", () => {
+    const one = [{ n: 3 }];
+    expect(queryCommand([db, "-- how many\nselect count(*) as n from users"]).result).toEqual(one);
+    expect(queryCommand([db, "--how many\nselect count(*) as n from users where id = id"]).result).toEqual(one);
+    expect(queryCommand([db, "--limit", "1", "--", "select count(*) as n from users"]).result).toEqual(one);
+  });
+
+  it("asks which database to use when several are found", () => {
+    new Database(join(dir, "other.db")).close();
+    expect(() => resolveDb([], {}, dir)).toThrow(expect.objectContaining({ code: "DB_AMBIGUOUS" }));
+  });
+
+  it("exits 0 on success, 2 on a bad request and 1 on a missing database", () => {
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, ["--import", "tsx", "src/bin/sqlite-axi.ts", ...args], { encoding: "utf8" });
+    const ok = run("query", db, "select count(*) as n from users");
+    expect([ok.status, ok.stdout]).toEqual([0, expect.stringContaining("1 (complete)")]);
+    const write = run("query", db, "delete from users");
+    expect([write.status, write.stdout]).toEqual([2, expect.stringContaining("code: READ_ONLY")]);
+    expect(run("sample", db, "users", "--where", "id=1").status).toBe(2);
+    expect(run("tables", join(dir, "gone.db")).status).toBe(1);
   });
 });

@@ -1,4 +1,4 @@
-import { parseFlags, parseLimit } from "../args.js";
+import { checkFlags, parseFlags, parseLimit } from "../args.js";
 import { openDb, runQuery } from "../db.js";
 import { buildRows } from "../format.js";
 import { resolveDb } from "../resolve.js";
@@ -9,6 +9,7 @@ const MAX_LIMIT = 1000;
 
 export function queryCommand(args: string[]): Record<string, unknown> {
   const { positionals, flags } = parseFlags(args, ["full"]);
+  checkFlags(flags, ["db", "limit"], ["full"]);
   const { dbPath, rest } = resolveDb(positionals, flags);
   const sql = rest.join(" ").trim();
   validateReadOnly(sql); // throws on empty / non-read-only

@@ -1,10 +1,11 @@
 import { AxiError } from "axi-sdk-js";
-import { parseFlags } from "../args.js";
+import { checkFlags, parseFlags } from "../args.js";
 import { columns, foreignKeys, indexes, openDb, rowCount, tableExists } from "../db.js";
 import { resolveDb } from "../resolve.js";
 
 export function schemaCommand(args: string[]): Record<string, unknown> {
   const { positionals, flags } = parseFlags(args);
+  checkFlags(flags, ["db"]);
   const { dbPath, rest } = resolveDb(positionals, flags);
   const table = rest[0];
   if (!table) {
