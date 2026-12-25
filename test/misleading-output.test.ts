@@ -107,10 +107,20 @@ describe("arguments", () => {
 
   it("accepts SQL that starts with a comment, and -- before the SQL", () => {
     const one = [{ n: 3 }];
-    expect(queryCommand([db, "-- how many\nselect count(*) as n from users"]).result).toEqual(one);
-    expect(queryCommand([db, "--how many\nselect count(*) as n from users where id = id"]).result).toEqual(one);
+    for (const comment of ["-- how many", "--how many", "--x=y", "--limit=1", "--a\n--b"]) {
+      expect(queryCommand([db, `${comment}\nselect count(*) as n from users`]).result).toEqual(one);
+    }
     expect(queryCommand([db, "--limit", "1", "--", "select count(*) as n from users"]).result).toEqual(one);
   });
+
+  it.each(["--offset 1", "--offset.1", "--offset 1\n", "--where id=3", "--where id=3\n--offset 1"])(
+    "refuses a trailing %j, which SQLite would read as a comment",
+    (arg) => {
+      expect(() => queryCommand([db, "select id from users", arg])).toThrow(
+        expect.objectContaining({ code: "VALIDATION_ERROR", message: expect.stringContaining("unknown flag --") }),
+      );
+    },
+  );
 
   it("asks which database to use when several are found", () => {
     new Database(join(dir, "other.db")).close();

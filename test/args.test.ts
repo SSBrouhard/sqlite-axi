@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFlags, parseLimit } from "../src/args.js";
+import { checkFlags, parseFlags, parseLimit } from "../src/args.js";
 
 describe("parseFlags", () => {
   it("splits positionals and flags, with --key value and --key=value", () => {
@@ -12,6 +12,30 @@ describe("parseFlags", () => {
     const r = parseFlags(["--full", "users"], ["full"]);
     expect(r.flags.full).toBe(true);
     expect(r.positionals).toEqual(["users"]);
+  });
+
+  it("treats everything after a bare -- as a positional", () => {
+    const r = parseFlags(["--limit=2", "--", "--db=x", "users"]);
+    expect(r.positionals).toEqual(["--db=x", "users"]);
+    expect(r.flags).toEqual({ limit: "2" });
+  });
+});
+
+describe("checkFlags", () => {
+  const check = (...args: string[]) => () => checkFlags(parseFlags(args, ["full"]), ["db", "limit"], ["full"]);
+
+  it.each([
+    [["--full=false", "--full"], "--full does not take a value"],
+    [["--limit=", "--limit=2"], "--limit needs a value"],
+    [["--__proto__=x"], "unknown flag --__proto__"],
+    [["--offset 1"], "unknown flag --offset 1"],
+    [["--offset.1"], "unknown flag --offset.1"],
+  ])("refuses %j", (args, message) => {
+    expect(check(...args)).toThrow(expect.objectContaining({ code: "VALIDATION_ERROR", message }));
+  });
+
+  it("accepts the flags a command has", () => {
+    expect(check("--full", "--limit", "2", "--db=a.db")).not.toThrow();
   });
 });
 

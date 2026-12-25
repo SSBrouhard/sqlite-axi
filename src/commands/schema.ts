@@ -4,8 +4,9 @@ import { columns, foreignKeys, indexes, openDb, rowCount, tableExists } from "..
 import { resolveDb } from "../resolve.js";
 
 export function schemaCommand(args: string[]): Record<string, unknown> {
-  const { positionals, flags } = parseFlags(args);
-  checkFlags(flags, ["db"]);
+  const parsed = parseFlags(args);
+  checkFlags(parsed, ["db"]);
+  const { positionals, flags } = parsed;
   const { dbPath, rest } = resolveDb(positionals, flags);
   const table = rest[0];
   if (!table) {

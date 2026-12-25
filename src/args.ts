@@ -1,18 +1,21 @@
 import { AxiError } from "axi-sdk-js";
+import { stripLeadingComments } from "./validate.js";
 
 export interface ParsedArgs {
   positionals: string[];
   flags: Record<string, string | boolean>;
+  /** Every flag as given, so a repeat cannot hide an earlier mistake from checkFlags. */
+  given: [name: string, value: string | boolean][];
 }
 
 /**
  * Minimal flag parser. Supports `--key value`, `--key=value`, boolean `--flag`.
  * Names in `booleans` are always boolean even when followed by a non-flag token.
- * `--` ends the flags, and SQL that starts with a `--` comment is a positional.
+ * `--` ends the flags. An argument with SQL after a leading `--` comment line is a positional.
  */
 export function parseFlags(args: string[], booleans: string[] = []): ParsedArgs {
   const positionals: string[] = [];
-  const flags: Record<string, string | boolean> = {};
+  const given: ParsedArgs["given"] = [];
 
   for (let i = 0; i < args.length; i++) {
     const token = args[i];
@@ -20,34 +23,36 @@ export function parseFlags(args: string[], booleans: string[] = []): ParsedArgs 
       positionals.push(...args.slice(i + 1));
       break;
     }
-    if (!/^--[A-Za-z][\w-]*(=|$)/.test(token)) {
+    // A comment with nothing after it, such as "--offset 1", would silently vanish inside the SQL.
+    const sqlAfterComment = token.includes("\n") && stripLeadingComments(token) !== "";
+    if (!token.startsWith("--") || sqlAfterComment) {
       positionals.push(token);
       continue;
     }
     const body = token.slice(2);
     const eq = body.indexOf("=");
     if (eq !== -1) {
-      flags[body.slice(0, eq)] = body.slice(eq + 1);
+      given.push([body.slice(0, eq), body.slice(eq + 1)]);
       continue;
     }
     const next = args[i + 1];
     if (next !== undefined && !next.startsWith("--") && !booleans.includes(body)) {
-      flags[body] = next;
+      given.push([body, next]);
       i++;
     } else {
-      flags[body] = true;
+      given.push([body, true]);
     }
   }
-  return { positionals, flags };
+  return { positionals, flags: Object.fromEntries(given), given };
 }
 
 /** Refuse flags a command does not have, so a filter or page the caller asked for is never dropped silently. */
 export function checkFlags(
-  flags: ParsedArgs["flags"],
+  { given }: ParsedArgs,
   valueFlags: string[],
   booleans: string[] = [],
 ): void {
-  for (const [name, value] of Object.entries(flags)) {
+  for (const [name, value] of given) {
     let problem: string | undefined;
     if (booleans.includes(name)) {
       if (value !== true) problem = `--${name} does not take a value`;

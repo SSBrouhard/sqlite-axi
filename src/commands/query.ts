@@ -8,8 +8,9 @@ const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 1000;
 
 export function queryCommand(args: string[]): Record<string, unknown> {
-  const { positionals, flags } = parseFlags(args, ["full"]);
-  checkFlags(flags, ["db", "limit"], ["full"]);
+  const parsed = parseFlags(args, ["full"]);
+  checkFlags(parsed, ["db", "limit"], ["full"]);
+  const { positionals, flags } = parsed;
   const { dbPath, rest } = resolveDb(positionals, flags);
   const sql = rest.join(" ").trim();
   validateReadOnly(sql); // throws on empty / non-read-only

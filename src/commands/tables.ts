@@ -4,8 +4,9 @@ import { columns, openDb, rowCountOrReason, tableNames } from "../db.js";
 import { resolveDb } from "../resolve.js";
 
 export function tablesCommand(args: string[]): Record<string, unknown> {
-  const { positionals, flags } = parseFlags(args);
-  checkFlags(flags, ["db"]);
+  const parsed = parseFlags(args);
+  checkFlags(parsed, ["db"]);
+  const { positionals, flags } = parsed;
   const { dbPath, rest } = resolveDb(positionals, flags);
   if (rest.length > 0) {
     throw new AxiError("tables does not accept table arguments", "VALIDATION_ERROR", [
