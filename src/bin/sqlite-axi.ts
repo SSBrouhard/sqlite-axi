@@ -3,10 +3,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encode } from "@toon-format/toon";
-import { AxiError, installSessionStartHooks, runAxiCli } from "axi-sdk-js";
+import { AxiError, runAxiCli } from "axi-sdk-js";
 import { queryCommand } from "../commands/query.js";
 import { sampleCommand } from "../commands/sample.js";
 import { schemaCommand } from "../commands/schema.js";
+import { setupCommand } from "../commands/setup.js";
 import { tablesCommand } from "../commands/tables.js";
 import { COMMAND_HELP, TOP_LEVEL_HELP } from "../help.js";
 import { homeCommand } from "../home.js";
@@ -47,14 +48,6 @@ await runAxiCli({
     schema: (args) => schemaCommand(args),
     sample: (args) => sampleCommand(args),
     query: (args) => queryCommand(args),
-    setup: async (args) => {
-      if (args[0] !== "hooks") {
-        throw new AxiError("unknown setup command", "VALIDATION_ERROR", [
-          "Run `sqlite-axi setup hooks`",
-        ]);
-      }
-      installSessionStartHooks({ marker: "sqlite-axi", binaryNames: ["sqlite-axi"] });
-      return { setup: "hooks installed or already up to date" };
-    },
+    setup: (args) => setupCommand(args),
   },
 });

@@ -1,5 +1,5 @@
 import { AxiError } from "axi-sdk-js";
-import { parseFlags, parseLimit } from "../args.js";
+import { checkFlags, parseFlags, parseLimit } from "../args.js";
 import { openDb, rowCount, sample, tableExists } from "../db.js";
 import { buildRows } from "../format.js";
 import { resolveDb } from "../resolve.js";
@@ -8,7 +8,9 @@ const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 1000;
 
 export function sampleCommand(args: string[]): Record<string, unknown> {
-  const { positionals, flags } = parseFlags(args, ["full"]);
+  const parsed = parseFlags(args, ["full"]);
+  checkFlags(parsed, ["db", "limit"], ["full"]);
+  const { positionals, flags } = parsed;
   const { dbPath, rest } = resolveDb(positionals, flags);
   const table = rest[0];
   if (!table) {

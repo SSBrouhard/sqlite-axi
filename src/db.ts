@@ -50,10 +50,13 @@ export function quoteIdent(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
 }
 
+/** `_` is a LIKE wildcard, so it must be escaped or a table such as `sqlite3_data` is hidden too. */
+const NOT_INTERNAL = "name NOT LIKE 'sqlite\\_%' ESCAPE '\\'";
+
 export function tableNames(db: DB): string[] {
   return db
     .prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      `SELECT name FROM sqlite_master WHERE type='table' AND ${NOT_INTERNAL} ORDER BY name`,
     )
     .all()
     .map((r) => (r as { name: string }).name);
@@ -62,13 +65,30 @@ export function tableNames(db: DB): string[] {
 export function tableExists(db: DB, name: string): boolean {
   return (
     db
-      .prepare("SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name = ?")
+      .prepare("SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name = ? COLLATE NOCASE")
       .get(name) !== undefined
   );
 }
 
 export function rowCount(db: DB, name: string): number {
   return (db.prepare(`SELECT count(*) AS n FROM ${quoteIdent(name)}`).get() as { n: number }).n;
+}
+
+/** Why a listed table cannot be read here, e.g. a virtual table whose extension is not loaded. */
+function unreadableReason(error: unknown): string {
+  if (error instanceof Database.SqliteError && error.code === "SQLITE_ERROR") {
+    return `unavailable: ${error.message}`;
+  }
+  throw error;
+}
+
+/** Like rowCount, but one unreadable table does not hide the others. */
+export function rowCountOrReason(db: DB, name: string): number | string {
+  try {
+    return rowCount(db, name);
+  } catch (error) {
+    return unreadableReason(error);
+  }
 }
 
 export interface ColumnInfo {
@@ -81,7 +101,10 @@ export interface ColumnInfo {
 
 export function columns(db: DB, name: string): ColumnInfo[] {
   const rows = db
-    .prepare('SELECT name, type, pk, "notnull" AS nn, dflt_value FROM pragma_table_info(?)')
+    // table_xinfo also lists generated columns; hidden = 1 marks a virtual table's internal ones.
+    .prepare(
+      'SELECT name, type, pk, "notnull" AS nn, dflt_value FROM pragma_table_xinfo(?) WHERE hidden <> 1',
+    )
     .all(name) as Array<{
     name: string;
     type: string;
@@ -162,7 +185,7 @@ export function objectCounts(db: DB): ObjectCounts {
     (
       db
         .prepare(
-          "SELECT count(*) AS n FROM sqlite_master WHERE type = ? AND name NOT LIKE 'sqlite_%'",
+          `SELECT count(*) AS n FROM sqlite_master WHERE type = ? AND ${NOT_INTERNAL}`,
         )
         .get(type) as { n: number }
     ).n;
@@ -173,6 +196,13 @@ export interface QueryResult {
   columnNames: string[];
   rows: unknown[][];
   capped: boolean;
+}
+
+/** Integers of 2^53 or more, in either direction, stay bigint, because a JS number would silently print a different value. */
+function exactRow(row: unknown): unknown[] {
+  return (row as unknown[]).map((value) =>
+    typeof value === "bigint" && Number.isSafeInteger(Number(value)) ? Number(value) : value,
+  );
 }
 
 export function runQuery(db: DB, sql: string, limit: number): QueryResult {
@@ -186,12 +216,12 @@ export function runQuery(db: DB, sql: string, limit: number): QueryResult {
   const rows: unknown[][] = [];
   let capped = false;
   try {
-    for (const row of stmt.raw().iterate()) {
+    for (const row of stmt.safeIntegers().raw().iterate()) {
       if (rows.length >= limit) {
         capped = true;
         break;
       }
-      rows.push(row as unknown[]);
+      rows.push(exactRow(row));
     }
   } catch (error) {
     throw queryError(error);
@@ -202,7 +232,7 @@ export function runQuery(db: DB, sql: string, limit: number): QueryResult {
 export function sample(db: DB, name: string, limit: number): QueryResult {
   const stmt = db.prepare(`SELECT * FROM ${quoteIdent(name)} LIMIT ?`);
   const columnNames = stmt.columns().map((c) => c.name);
-  const rows = stmt.raw().all(limit) as unknown[][];
+  const rows = stmt.safeIntegers().raw().all(limit).map(exactRow);
   return { columnNames, rows, capped: false };
 }
 

@@ -4,7 +4,7 @@ const READONLY_HELP =
   "only read-only queries are allowed (SELECT, WITH ... SELECT, EXPLAIN SELECT, EXPLAIN QUERY PLAN SELECT)";
 
 /** Strip leading line (`--`) and block (`/* *\/`) comments and whitespace. */
-function stripLeadingComments(sql: string): string {
+export function stripLeadingComments(sql: string): string {
   let s = sql.trim();
   for (;;) {
     if (s.startsWith("--")) {
